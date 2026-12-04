@@ -1,0 +1,70 @@
+# Started by hand, because a running task costs money. Run "Teardown" when finished.
+name: Deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency: ecs
+
+env:
+  NAME: ticket-queue-service
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Read the AWS setup stack's outputs
+        run: |
+          aws cloudformation describe-stacks --stack-name "$NAME" \
+            --query 'Stacks[0].Outputs[].[OutputKey,OutputValue]' --output text |
+            tr '\t' '=' >> "$GITHUB_ENV"
+
+      - name: Build and push the image
+        run: |
+          aws ecr get-login-password | docker login --username AWS --password-stdin "${REPOSITORY%%/*}"
+          docker build -t "$REPOSITORY:$GITHUB_SHA" .
+          docker push "$REPOSITORY:$GITHUB_SHA"
+
+      - name: Start the service
+        run: |
+          export IMAGE="$REPOSITORY:$GITHUB_SHA"
+          envsubst < deploy/task-definition.json > "$RUNNER_TEMP/task.json"
+          task=$(aws ecs register-task-definition --cli-input-json "file://$RUNNER_TEMP/task.json" \
+            --query taskDefinition.taskDefinitionArn --output text)
+          status=$(aws ecs describe-services --cluster "$NAME" --services "$NAME" \
+            --query 'services[0].status' --output text)
+          if [ "$status" = ACTIVE ]; then
+            aws ecs update-service --cluster "$NAME" --service "$NAME" --task-definition "$task" > /dev/null
+          else
+            aws ecs create-service --cluster "$NAME" --service-name "$NAME" --task-definition "$task" \
+              --desired-count 1 --launch-type FARGATE --network-configuration \
+              "awsvpcConfiguration={subnets=[$SUBNETS],securityGroups=[$SECURITYGROUP],assignPublicIp=ENABLED}" > /dev/null
+          fi
+
+      - name: Wait until the task is healthy
+        run: |
+          aws ecs wait services-stable --cluster "$NAME" --services "$NAME"
+          for _ in $(seq 40); do
+            task=$(aws ecs list-tasks --cluster "$NAME" --service-name "$NAME" --query 'taskArns[0]' --output text)
+            health=$(aws ecs describe-tasks --cluster "$NAME" --tasks "$task" \
+              --query 'tasks[0].healthStatus' --output text || true)
+            echo "$health"
+            [ "$health" = HEALTHY ] && exit 0
+            sleep 15
+          done
+          exit 1

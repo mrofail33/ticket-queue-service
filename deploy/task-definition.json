@@ -1,0 +1,51 @@
+{
+  "family": "ticket-queue-service",
+  "requiresCompatibilities": ["FARGATE"],
+  "networkMode": "awsvpc",
+  "cpu": "256",
+  "memory": "1024",
+  "executionRoleArn": "${EXECUTIONROLE}",
+  "containerDefinitions": [
+    {
+      "name": "app",
+      "image": "${IMAGE}",
+      "essential": true,
+      "memory": 768,
+      "portMappings": [{ "containerPort": 8080 }],
+      "dependsOn": [{ "containerName": "postgres", "condition": "HEALTHY" }],
+      "healthCheck": {
+        "command": ["CMD-SHELL", "curl -fs http://localhost:8080/actuator/health || exit 1"],
+        "interval": 15,
+        "timeout": 10,
+        "retries": 5,
+        "startPeriod": 300
+      },
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "ticket-queue-service",
+          "awslogs-region": "${AWS_REGION}",
+          "awslogs-stream-prefix": "ecs"
+        }
+      }
+    },
+    {
+      "name": "postgres",
+      "image": "public.ecr.aws/docker/library/postgres:17-alpine",
+      "essential": true,
+      "memory": 256,
+      "command": ["postgres", "-c", "listen_addresses=localhost"],
+      "environment": [
+        { "name": "POSTGRES_USER", "value": "tickets" },
+        { "name": "POSTGRES_HOST_AUTH_METHOD", "value": "trust" }
+      ],
+      "healthCheck": {
+        "command": ["CMD-SHELL", "pg_isready -h localhost -U tickets"],
+        "interval": 10,
+        "timeout": 5,
+        "retries": 10,
+        "startPeriod": 60
+      }
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+name: Teardown
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+
+concurrency: ecs
+
+jobs:
+  teardown:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Delete the service and stop its task
+        run: |
+          aws ecs delete-service --cluster ticket-queue-service --service ticket-queue-service --force > /dev/null
+          aws ecs wait services-inactive --cluster ticket-queue-service --services ticket-queue-service

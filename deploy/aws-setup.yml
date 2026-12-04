@@ -1,0 +1,120 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: One-time setup for ticket-queue-service. Nothing here costs money while no task is running, apart from stored images.
+
+Parameters:
+  GitHubRepo:
+    Type: String
+    Description: OWNER@OWNER-ID/REPO@REPO-ID, as used in GitHub's OIDC subject (see README)
+    AllowedPattern: "[^/@*]+@[0-9]+/[^/@*]+@[0-9]+"
+  Vpc:
+    Type: AWS::EC2::VPC::Id
+    Description: The default VPC is fine
+  Subnets:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: Public subnets in that VPC
+  CreateGitHubProvider:
+    Type: String
+    AllowedValues: ["yes", "no"]
+    Default: "yes"
+    Description: Choose no if this account already has the GitHub OIDC provider
+
+Conditions:
+  NewProvider: !Equals [!Ref CreateGitHubProvider, "yes"]
+
+Resources:
+  GitHubProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: NewProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  Repository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: ticket-queue-service
+      EmptyOnDelete: true
+
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: ticket-queue-service
+
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: ticket-queue-service
+      RetentionInDays: 7
+
+  # No inbound rules: the API has no login, so it is not reachable from the internet.
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: ticket-queue-service (outbound only)
+      VpcId: !Ref Vpc
+
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepo}:ref:refs/heads/main
+      Policies:
+        - PolicyName: deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [ecr:GetAuthorizationToken, ecs:RegisterTaskDefinition]
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:InitiateLayerUpload
+                  - ecr:UploadLayerPart
+                  - ecr:CompleteLayerUpload
+                  - ecr:PutImage
+                Resource: !GetAtt Repository.Arn
+              - Effect: Allow
+                Action: [ecs:CreateService, ecs:UpdateService, ecs:DeleteService, ecs:DescribeServices]
+                Resource: !Sub arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:service/${Cluster}/ticket-queue-service
+              - Effect: Allow
+                Action: [ecs:ListTasks, ecs:DescribeTasks]
+                Resource: "*"
+                Condition:
+                  ArnEquals: { ecs:cluster: !GetAtt Cluster.Arn }
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource: !GetAtt ExecutionRole.Arn
+              - Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource: !Ref AWS::StackId
+
+Outputs:
+  # GitHub Actions reads these names as environment variables.
+  REPOSITORY: { Value: !GetAtt Repository.RepositoryUri }
+  SUBNETS: { Value: !Join [",", !Ref Subnets] }
+  SECURITYGROUP: { Value: !Ref SecurityGroup }
+  EXECUTIONROLE: { Value: !GetAtt ExecutionRole.Arn }
+  DEPLOYROLE: { Value: !GetAtt DeployRole.Arn, Description: Set this as the AWS_ROLE_ARN variable in GitHub }
