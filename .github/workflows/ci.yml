@@ -20,3 +20,32 @@ jobs:
           java-version: 25
           cache: maven
       - run: mvn -B verify
+
+  security:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: java-kotlin
+          build-mode: none
+      - uses: github/codeql-action/analyze@v4
+      # The NVD database is large; reuse the last run's copy and only fetch updates.
+      - uses: actions/cache@v5
+        with:
+          path: ~/.m2/repository/org/owasp/dependency-check-data
+          key: nvd-${{ github.run_id }}
+          restore-keys: nvd-
+      # Fails on any dependency at CVSS 7 or higher. Triage: upgrade if a fixed version
+      # exists; suppress only findings that don't apply, with a dated reason. Never raise the threshold.
+      - run: mvn -B dependency-check:check
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
