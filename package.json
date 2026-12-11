@@ -1,0 +1,20 @@
+{
+  "name": "ticket-queue-service-e2e",
+  "private": true,
+  "version": "1.0.0",
+  "description": "End-to-end and API checks for ticket-queue-service. The service itself builds with Maven.",
+  "scripts": {
+    "test:api": "newman run e2e/api.postman_collection.json --env-var baseUrl=http://127.0.0.1:8080",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.0",
+    "@types/newman": "^5.3.6",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "newman": "^6.2.3",
+    "pg": "^8.23.1"
+  }
+}

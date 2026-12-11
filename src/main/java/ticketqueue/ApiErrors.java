@@ -10,8 +10,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
-/** Returns every error as problem+json, and names the invalid fields on validation failures. */
-@RestControllerAdvice
+/**
+ * Returns every API error as problem+json, and names the invalid fields on validation failures.
+ * Scoped to the REST controller so the /app pages keep Spring's normal form and error handling.
+ */
+@RestControllerAdvice(assignableTypes = TicketController.class)
 class ApiErrors extends ResponseEntityExceptionHandler {
 
     @Override

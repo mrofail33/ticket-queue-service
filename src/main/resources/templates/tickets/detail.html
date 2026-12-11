@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <title th:text="${ticket.subject}">Ticket</title>
+</head>
+<body>
+<main>
+  <p><a href="/app/tickets" th:href="@{/app/tickets}">Back to tickets</a></p>
+  <h1 data-testid="ticket-subject" th:text="${ticket.subject}">subject</h1>
+  <p>Status: <span data-testid="ticket-status" th:text="${ticket.status}">OPEN</span></p>
+  <p>
+    Priority <span th:text="${ticket.priority}">P3</span> · due <span th:text="${ticket.slaDueAt}">due</span>
+    <strong th:if="${ticket.slaBreachedAt != null}" data-testid="overdue-flag">SLA breached</strong>
+  </p>
+  <p th:text="${ticket.body}">body</p>
+  <form th:if="${nextStatus != null}" method="post" th:action="@{/app/tickets/{id}/advance(id=${ticket.id})}">
+    <button type="submit" data-testid="status-next"
+            th:text="${nextStatus.name() == 'IN_PROGRESS'} ? 'Start work' : 'Resolve'">Advance</button>
+  </form>
+</main>
+</body>
+</html>
