@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <title>New ticket</title>
+</head>
+<body>
+<main>
+  <h1>New ticket</h1>
+  <p><a href="/app/tickets" th:href="@{/app/tickets}">Back to tickets</a></p>
+  <form method="post" th:action="@{/app/tickets}" th:object="${form}">
+    <p>
+      <label for="subject">Subject</label><br>
+      <input type="text" data-testid="field-subject" th:field="*{subject}" maxlength="200">
+    </p>
+    <p th:if="${#fields.hasErrors('subject')}" th:errors="*{subject}" data-testid="error-subject">error</p>
+
+    <p>
+      <label for="body">Body</label><br>
+      <textarea data-testid="field-body" th:field="*{body}" rows="6" cols="60"></textarea>
+    </p>
+    <p th:if="${#fields.hasErrors('body')}" th:errors="*{body}" data-testid="error-body">error</p>
+
+    <p>
+      <label for="priority">Priority</label><br>
+      <select data-testid="field-priority" th:field="*{priority}">
+        <option th:each="p : ${priorities}" th:value="${p}" th:text="${p}">P3</option>
+      </select>
+    </p>
+    <p th:if="${#fields.hasErrors('priority')}" th:errors="*{priority}" data-testid="error-priority">error</p>
+
+    <button type="submit" data-testid="submit-ticket">Create</button>
+  </form>
+</main>
+</body>
+</html>
