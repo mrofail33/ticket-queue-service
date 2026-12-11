@@ -94,7 +94,7 @@ jobs:
             sleep 2
           done
           echo "App did not become healthy"; cat app.log; exit 1
-      - run: npm run test:api
+      # Runs the Newman API checks first (e2e/global-setup.ts), then the browser suite.
       - run: npx playwright test
       - uses: actions/upload-artifact@v6
         if: failure()

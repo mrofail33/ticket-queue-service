@@ -4,6 +4,8 @@ const BASE_URL = process.env.BASE_URL ?? 'http://127.0.0.1:8080';
 
 export default defineConfig({
   testDir: './e2e/tests',
+  // Newman API checks run here, after the app is up and before any browser test.
+  globalSetup: './e2e/global-setup.ts',
   // Every test truncates the one shared database, so tests must not overlap.
   fullyParallel: false,
   workers: 1,
