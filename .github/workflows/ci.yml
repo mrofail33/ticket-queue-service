@@ -53,6 +53,8 @@ jobs:
   e2e:
     needs: verify
     runs-on: ubuntu-latest
+    # A normal run takes under two minutes; fail a hang quickly instead of after six hours.
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:17-alpine
