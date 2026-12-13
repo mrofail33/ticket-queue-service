@@ -1,0 +1,236 @@
+{
+  "info": {
+    "name": "ticket-queue-api",
+    "description": "API contract checks. Runs before the Playwright suite so an API break fails fast.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "id",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "list tickets",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/tickets"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200', () => pm.response.to.have.status(200));",
+              "pm.test('array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "list open tickets",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/tickets?status=OPEN"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200', () => pm.response.to.have.status(200));",
+              "pm.test('only OPEN', () => pm.response.json().forEach(x => pm.expect(x.status).to.eql('OPEN')));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "create ticket",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/tickets",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"subject\": \"api fixture\", \"body\": \"Created by the Newman collection.\", \"priority\": \"P4\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('201', () => pm.response.to.have.status(201));",
+              "const created = pm.response.json();",
+              "pm.test('has id', () => pm.expect(created).to.have.property('id'));",
+              "pm.test('starts OPEN', () => pm.expect(created.status).to.eql('OPEN'));",
+              "pm.collectionVariables.set('id', created.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "advance OPEN to IN_PROGRESS",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/tickets/{{id}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\": \"IN_PROGRESS\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200', () => pm.response.to.have.status(200));",
+              "pm.test('moved', () => pm.expect(pm.response.json().status).to.eql('IN_PROGRESS'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "move backward is rejected",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/tickets/{{id}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\": \"OPEN\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('409', () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "patch unknown ticket",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/tickets/999999",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\": \"IN_PROGRESS\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('404', () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "sla breaches",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/tickets/sla-breaches"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200', () => pm.response.to.have.status(200));",
+              "pm.test('array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "create ticket without priority",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/tickets",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"subject\": \"missing priority\", \"body\": \"x\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400', () => pm.response.to.have.status(400));",
+              "pm.test('names the field', () => pm.expect(pm.response.json().errors).to.have.property('priority'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "unknown status filter",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/tickets?status=overdue"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400', () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

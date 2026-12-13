@@ -11,6 +11,17 @@ Support ticket API with SLA tracking. Spring Boot 4.2, Java 25, Postgres.
 
 Tickets are due 4 h (P1), 8 h (P2), 24 h (P3) or 72 h (P4) after creation. A job checks for breaches every minute.
 
+## Web pages
+
+Server-rendered pages (Thymeleaf) over the same data, under `/app`:
+
+| Page | Shows |
+| --- | --- |
+| `/app/tickets` | Every ticket, soonest due first, with a flag on SLA breaches |
+| `/app/breaches` | Breached tickets only |
+| `/app/tickets/new` | Create form; the SLA comes from the priority |
+| `/app/tickets/{id}` | One ticket, with a single button for its next status |
+
 ## Test
 
 With Java 25, Maven and Docker: `mvn -B verify`. With only Docker, in PowerShell:
@@ -20,6 +31,30 @@ docker run --rm -v "${PWD}:/src" -v maven-cache:/root/.m2 -v /var/run/docker.soc
 ```
 
 The build fails if line or branch coverage drops below 90%. The report is in `target/site/jacoco`.
+
+### End-to-end
+
+Needs Node 22, Java 25, Maven and a Postgres database named `tickets_e2e` (user and password `postgres`):
+
+```bash
+docker run -d --name tickets-e2e -e POSTGRES_DB=tickets_e2e -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:17-alpine
+npm ci
+npx playwright install chromium
+npm run test:e2e
+```
+
+`npm run test:e2e` boots the app, runs the Newman API checks (`e2e/api.postman_collection.json`) and stops
+if any fail, then runs the Playwright suite (`e2e/tests`). `npm run test:api` runs only the API checks
+against an app that's already running. Stop any app you already have on port 8080 first. The suite starts its own,
+with the SLA check running every second so breach tests don't wait a minute. Every test empties the
+`ticket` table, so don't point it at a database you care about.
+
+### Security scanning
+
+CI runs CodeQL and the OWASP dependency check, which fails on any dependency at CVSS 7 or higher.
+Run it locally with an [NVD API key](https://nvd.nist.gov/developers/request-an-api-key) in `NVD_API_KEY`:
+`mvn dependency-check:check`. Findings that don't apply go in `dependency-check-suppressions.xml` with the
+reason, reviewer and date.
 
 ## Deploy to ECS
 

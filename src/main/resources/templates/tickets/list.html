@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <title>Tickets</title>
+</head>
+<body>
+<main>
+  <h1>Tickets</h1>
+  <nav>
+    <a href="/app/tickets" th:href="@{/app/tickets}">All tickets</a> ·
+    <a href="/app/breaches" th:href="@{/app/breaches}">SLA breaches</a> ·
+    <a href="/app/tickets/new" th:href="@{/app/tickets/new}" data-testid="new-ticket">New ticket</a>
+  </nav>
+  <table th:unless="${tickets.isEmpty()}">
+    <thead>
+      <tr><th scope="col">Subject</th><th scope="col">Priority</th><th scope="col">Due</th><th scope="col">Status</th></tr>
+    </thead>
+    <tbody>
+      <tr th:each="t : ${tickets}" data-testid="ticket-row">
+        <td><a th:href="@{/app/tickets/{id}(id=${t.id})}" data-testid="ticket-link" th:text="${t.subject}">subject</a></td>
+        <td th:text="${t.priority}">P3</td>
+        <td th:text="${t.slaDueAt}">due</td>
+        <td>
+          <span th:text="${t.status}">OPEN</span>
+          <strong th:if="${t.slaBreachedAt != null}" data-testid="overdue-flag">SLA breached</strong>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+  <p th:if="${tickets.isEmpty()}" data-testid="empty-state">No tickets.</p>
+</main>
+</body>
+</html>
