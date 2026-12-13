@@ -37,3 +37,7 @@ Then run the **Deploy** workflow from the Actions tab. It finishes when the task
 Run **Teardown** to stop paying for the task. Deleting the stack removes everything else.
 
 Postgres runs inside the task, so its data is lost whenever the task stops. The API has no login, so it accepts no traffic from the internet.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
