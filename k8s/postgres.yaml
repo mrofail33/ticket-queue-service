@@ -1,0 +1,51 @@
+# Local-only PostgreSQL for the kind cluster. Data lives in an emptyDir and is lost when the
+# pod restarts; production uses RDS (see "Deploy to ECS" in the README).
+apiVersion: v1
+kind: Secret
+metadata:
+  name: tickets-db
+type: Opaque
+stringData:
+  # Local throwaway credentials. Never reuse them outside kind.
+  POSTGRES_DB: tickets
+  POSTGRES_USER: tickets
+  POSTGRES_PASSWORD: local-only
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  labels: {app: postgres}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: postgres}
+  template:
+    metadata:
+      labels: {app: postgres}
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          ports:
+            - containerPort: 5432
+          envFrom:
+            - secretRef: {name: tickets-db}
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "tickets", "-d", "tickets"]
+            periodSeconds: 5
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  selector: {app: postgres}
+  ports:
+    - port: 5432
