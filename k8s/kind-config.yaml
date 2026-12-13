@@ -1,0 +1,11 @@
+# A one-node local cluster for trying the deployment: kind create cluster --config k8s/kind-config.yaml
+# Port 30080 on the node is published to localhost:8080, where the app's NodePort service listens.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: ticket-queue
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 8080
+        protocol: TCP

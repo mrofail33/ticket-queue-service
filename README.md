@@ -56,6 +56,27 @@ Run it locally with an [NVD API key](https://nvd.nist.gov/developers/request-an-
 `mvn dependency-check:check`. Findings that don't apply go in `dependency-check-suppressions.xml` with the
 reason, reviewer and date.
 
+## Deploy locally (kind)
+
+[`k8s/`](k8s) runs the service on a one-node Kubernetes cluster on your machine, with its own PostgreSQL. You need Docker, [kind](https://kind.sigs.k8s.io/) and kubectl.
+
+```bash
+kind create cluster --config k8s/kind-config.yaml
+docker build -t ticket-queue-service:local .
+kind load docker-image ticket-queue-service:local --name ticket-queue
+kubectl apply -f k8s/postgres.yaml -f k8s/app.yaml
+kubectl rollout status deployment/ticket-queue --timeout=300s
+curl http://localhost:8080/actuator/health
+```
+
+The app is then on http://localhost:8080 (the pages are at `/app/tickets`). `kind delete cluster --name ticket-queue` removes everything.
+
+- **`k8s/kind-config.yaml`** publishes the node's port 30080 to `localhost:8080`, where the app's NodePort service listens.
+- **`k8s/app.yaml`** runs the image kind loaded (`imagePullPolicy: Never`), reads database credentials from a Secret, and uses `/actuator/health` for startup, readiness and liveness probes. The startup probe allows three minutes, so the app can wait for the database instead of failing.
+- **`k8s/postgres.yaml`** is local-only. Its data is in an `emptyDir` and disappears with the pod, and its password is a throwaway. Production uses RDS (below).
+
+The `kind` CI job does exactly these steps on every push and smoke-tests the API through the NodePort.
+
 ## Deploy to ECS
 
 Setup, once:

@@ -106,3 +106,34 @@ jobs:
             playwright-report/
             app.log
           retention-days: 7
+
+  # Deploys the image to a local kind cluster with k8s/, and checks the app answers there.
+  kind:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - run: go install sigs.k8s.io/kind@v0.33.0
+      - run: docker build -t ticket-queue-service:local .
+      - run: kind create cluster --config k8s/kind-config.yaml --wait 120s
+      - run: kind load docker-image ticket-queue-service:local --name ticket-queue
+      - run: kubectl apply -f k8s/postgres.yaml -f k8s/app.yaml
+      - run: kubectl rollout status deployment/postgres --timeout=120s
+      - run: kubectl rollout status deployment/ticket-queue --timeout=300s
+      - name: Smoke test through the NodePort
+        run: |
+          curl -fsS http://localhost:8080/actuator/health
+          curl -fsS -X POST http://localhost:8080/tickets -H 'Content-Type: application/json' \
+            -d '{"subject": "kind smoke test", "body": "Created by CI in kind.", "priority": "P4"}'
+          curl -fsS http://localhost:8080/tickets | grep -q 'kind smoke test'
+      - name: Cluster state on failure
+        if: failure()
+        run: |
+          kubectl get pods -o wide
+          kubectl describe pods
+          kubectl logs deployment/ticket-queue --tail=200 || true
